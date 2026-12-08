@@ -4,6 +4,7 @@
 const { parseArgs, runCli } = require('../src/cli');
 const { serve } = require('../src/stdio');
 const { createContext } = require('../src/context');
+const { ConfigError } = require('../src/errors');
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -26,7 +27,9 @@ async function main() {
 main().then(
   (code) => { process.exitCode = code; },
   (err) => {
-    process.stderr.write(`aibuddy-mcp: ${err && err.stack ? err.stack : err}\n`);
+    // A configuration problem is the user's to fix: one line, no stack.
+    const text = err instanceof ConfigError ? err.message : (err && err.stack ? err.stack : err);
+    process.stderr.write(`aibuddy-mcp: ${text}\n`);
     process.exitCode = 1;
   },
 );

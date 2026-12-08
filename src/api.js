@@ -6,6 +6,7 @@
 // `fetchImpl` is injected so tests never touch the network.
 
 const { VERSION } = require('./version');
+const { ConfigError } = require('./errors');
 
 // Custom domain, stage root (no trailing /v2) — API_V2_DOCUMENTATION.md § Base URLs.
 const DEFAULT_BASE_URL = 'https://api.denvermobileappdeveloper.com/production';
@@ -28,8 +29,21 @@ const HINTS = {
   TASK_NOT_FOUND: 'Task ids expire after 24 hours. Start a new generation.',
 };
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 function normaliseBaseUrl(raw) {
-  const base = String(raw || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
+  const base = (String(raw ?? '').trim() || DEFAULT_BASE_URL).replace(/\/+$/, '');
+  // #4: every request carries the API key, so refuse any base it would cross in
+  // cleartext. Loopback http stays allowed for local gateway development.
+  let url;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new ConfigError(`AIBUDDY_API_URL is not a valid URL ("${base}"). Use https://..., or unset it for the default.`);
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))) {
+    throw new ConfigError(`AIBUDDY_API_URL must use https:// (got ${url.protocol}//${url.host}); the API key would otherwise be sent in cleartext. Only localhost may use http.`);
+  }
   // KAN-259: a base ending in /v2 produces /v2/v2/... paths.
   return base.replace(/\/v2$/, '');
 }
