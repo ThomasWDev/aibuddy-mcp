@@ -5,6 +5,7 @@
 
 const { callTool } = require('./tools');
 const { createContext } = require('./context');
+const { ConfigError } = require('./errors');
 const { VERSION } = require('./version');
 
 const USAGE = `aibuddy-mcp ${VERSION} — AIBuddy images, video and music for AI agents
@@ -120,7 +121,16 @@ async function runCli(argv, { config = process.env, stdout = process.stdout, std
     throw err;
   }
   // A terminal cannot show an inline image, so the CLI always saves them.
-  const ctx = createContext({ ...config, AIBUDDY_OUTPUT_DIR: parsed.opts.out || config.AIBUDDY_OUTPUT_DIR || cwd }, { fetchImpl, log: (l) => stderr.write(`${l}\n`) });
+  let ctx;
+  try {
+    ctx = createContext({ ...config, AIBUDDY_OUTPUT_DIR: parsed.opts.out || config.AIBUDDY_OUTPUT_DIR || cwd }, { fetchImpl, log: (l) => stderr.write(`${l}\n`) });
+  } catch (err) {
+    if (err instanceof ConfigError) {
+      stderr.write(`aibuddy-mcp: ${err.message}\n`);
+      return 2;
+    }
+    throw err;
+  }
   const res = await callTool(call.tool, call.args, ctx);
   if (parsed.opts.json) {
     stdout.write(`${JSON.stringify(res.structuredContent ?? null, null, 2)}\n`);

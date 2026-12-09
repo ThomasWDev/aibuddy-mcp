@@ -97,7 +97,7 @@ Add `--json` for machine-readable output. Exit codes: `0` ok, `1` the API refuse
 |---|---|
 | `AIBUDDY_API_KEY` | Required for every tool except `list_models`. |
 | `AIBUDDY_OUTPUT_DIR` | Where MCP mode saves images. The CLI defaults to the current directory. |
-| `AIBUDDY_API_URL` | API root override (stage root, without `/v2`). |
+| `AIBUDDY_API_URL` | API root override (stage root, without `/v2`). Must be `https://`; plain `http://` is refused except on localhost, so the key is never sent in cleartext. |
 
 ## Protocol
 
