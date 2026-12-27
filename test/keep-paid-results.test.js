@@ -26,6 +26,9 @@ test('#8 only a leading ~ on its own is the home folder', async () => {
   const homeDir = tmp();
   const dir = path.join(tmp(), '~');
   assert.equal(await createFiles({ outputDir: dir, homeDir }).saveBase64('aGk=', 'image/png', 'x'), path.join(dir, 'x.png'));
+  // A file sits where a careless replacement of ~ would look.
+  fs.mkdirSync(`${homeDir}other`);
+  fs.writeFileSync(path.join(`${homeDir}other`, 'x.png'), 'hi');
   await assert.rejects(createFiles({ homeDir }).loadImage({ image_path: '~other/x.png' }), /Could not read image_path/);
   assert.deepEqual(fs.readdirSync(homeDir), []);
 });
