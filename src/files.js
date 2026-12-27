@@ -1,5 +1,6 @@
 'use strict';
 
+const { constants } = require('node:fs'); // node:fs/promises has these only from Node 18.4
 const nodeOs = require('node:os');
 const nodePath = require('node:path');
 const nodeFs = require('node:fs/promises');
@@ -30,7 +31,7 @@ function createFiles({ outputDir, fs = nodeFs, homeDir = nodeOs.homedir() } = {}
       const dir = resolvePath(outputDir);
       try {
         await fs.mkdir(dir, { recursive: true });
-        await fs.access(dir, nodeFs.constants.W_OK);
+        await fs.access(dir, constants.W_OK);
       } catch (err) {
         throw new ToolInputError(`Could not write to the save folder "${dir}" (${err.code || err.message}). Nothing was generated or charged. Check AIBUDDY_OUTPUT_DIR or --out.`);
       }
