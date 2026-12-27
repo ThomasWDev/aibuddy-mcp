@@ -1,5 +1,6 @@
 'use strict';
 
+const nodeOs = require('node:os');
 const nodePath = require('node:path');
 const nodeFs = require('node:fs/promises');
 const { ToolInputError } = require('./errors');
@@ -16,14 +17,28 @@ function safeStem(stem) {
   return String(stem).replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 80) || 'aibuddy';
 }
 
-function createFiles({ outputDir, fs = nodeFs } = {}) {
+function createFiles({ outputDir, fs = nodeFs, homeDir = nodeOs.homedir() } = {}) {
+  // Only a shell expands ~, and settings files and agents do not go through one (#8).
+  const resolvePath = (p) => nodePath.resolve(String(p).replace(/^~(?=$|[\\/])/, () => homeDir));
+
   return {
     outputDir: outputDir || null,
+
+    // Call before a paid request, so a bad save folder costs nothing.
+    async prepareOutputDir() {
+      if (!outputDir) return;
+      const dir = resolvePath(outputDir);
+      try {
+        await fs.mkdir(dir, { recursive: true });
+      } catch (err) {
+        throw new ToolInputError(`Could not create the save folder "${dir}" (${err.code || err.message}). Nothing was generated or charged. Check AIBUDDY_OUTPUT_DIR or --out.`);
+      }
+    },
 
     // Returns the absolute path written, or null when no output dir is configured.
     async saveBase64(base64, mimeType, stem) {
       if (!outputDir) return null;
-      const dir = nodePath.resolve(outputDir);
+      const dir = resolvePath(outputDir);
       await fs.mkdir(dir, { recursive: true });
       const file = nodePath.join(dir, `${safeStem(stem)}.${EXT_BY_MIME[mimeType] || 'bin'}`);
       await fs.writeFile(file, Buffer.from(base64, 'base64'));
@@ -42,7 +57,7 @@ function createFiles({ outputDir, fs = nodeFs } = {}) {
         }
         let buf;
         try {
-          buf = await fs.readFile(nodePath.resolve(imagePath));
+          buf = await fs.readFile(resolvePath(imagePath));
         } catch (err) {
           throw new ToolInputError(`Could not read image_path "${imagePath}" (${err.code || err.message}).`);
         }

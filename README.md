@@ -28,7 +28,7 @@ Install straight from GitHub — `npx` fetches and runs it, nothing to clone:
 npx -y github:ThomasWDev/aibuddy-mcp models
 ```
 
-Pin a release with `github:ThomasWDev/aibuddy-mcp#v0.1.0`.
+Pin a release with `github:ThomasWDev/aibuddy-mcp#v0.1.2`.
 
 **Claude Desktop** — Settings → Developer → Edit Config (`claude_desktop_config.json`):
 
@@ -89,14 +89,14 @@ npx -y github:ThomasWDev/aibuddy-mcp music "calm piano for a product demo" --ins
 npx -y github:ThomasWDev/aibuddy-mcp task task_video_abc123
 ```
 
-Add `--json` for machine-readable output. Exit codes: `0` ok, `1` the API refused, `2` bad arguments.
+Add `--json` for machine-readable output. Exit codes: `0` ok, `1` the API refused or an image could not be saved, `2` bad arguments.
 
 ## Configuration
 
 | Variable | Meaning |
 |---|---|
 | `AIBUDDY_API_KEY` | Required for every tool except `list_models`. |
-| `AIBUDDY_OUTPUT_DIR` | Where MCP mode saves images. The CLI defaults to the current directory. |
+| `AIBUDDY_OUTPUT_DIR` | Where MCP mode saves images; `~` is your home folder. The CLI defaults to the current directory. |
 | `AIBUDDY_API_URL` | API root override (stage root, without `/v2`). Must be `https://`; plain `http://` is refused except on localhost, so the key is never sent in cleartext. |
 
 ## Protocol

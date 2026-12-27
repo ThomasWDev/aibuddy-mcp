@@ -138,7 +138,9 @@ async function runCli(argv, { config = process.env, stdout = process.stdout, std
     const lines = res.content.filter((c) => c.type === 'text').map((c) => c.text);
     (res.isError ? stderr : stdout).write(`${lines.join('\n')}\n`);
   }
-  return res.isError ? 1 : 0;
+  // The terminal cannot show the image, so one that was not saved is a failure here.
+  const unsaved = res.structuredContent?.save_errors?.length > 0;
+  return res.isError || unsaved ? 1 : 0;
 }
 
 module.exports = { runCli, parseArgs, toToolCall, UsageError, USAGE };
