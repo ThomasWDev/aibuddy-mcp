@@ -41,9 +41,18 @@ test('#8 a save folder that cannot be made is reported before the paid call', as
     const ctx = createContext({ AIBUDDY_API_KEY: 'k', AIBUDDY_OUTPUT_DIR: path.join(blocker, 'art') }, { fetchImpl });
     const res = await callTool(tool, args, ctx);
     assert.equal(res.isError, true);
-    assert.match(res.content[0].text, /Could not create the save folder ".*art" \(ENOTDIR\)\. Nothing was generated or charged\./);
+    assert.match(res.content[0].text, /Could not write to the save folder ".*art" \(ENOTDIR\)\. Nothing was generated or charged\./);
     assert.equal(calls.length, 0, tool);
   }
+});
+
+test('#8 a save folder that cannot be written to is reported before the paid call', { skip: process.getuid?.() === 0 && 'root can write anywhere' }, async () => {
+  const dir = tmp();
+  fs.chmodSync(dir, 0o500);
+  const { fetchImpl, calls } = fakeFetch(IMAGE);
+  const res = await callTool('generate_image', { prompt: 'p' }, createContext({ AIBUDDY_API_KEY: 'k', AIBUDDY_OUTPUT_DIR: dir }, { fetchImpl }));
+  assert.match(res.content[0].text, /Could not write to the save folder ".*" \(EACCES\)\. Nothing was generated or charged\./);
+  assert.equal(calls.length, 0);
 });
 
 test('#8 when writing fails afterwards, the paid image is still returned with the reason', async () => {

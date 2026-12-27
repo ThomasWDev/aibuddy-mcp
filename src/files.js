@@ -30,8 +30,9 @@ function createFiles({ outputDir, fs = nodeFs, homeDir = nodeOs.homedir() } = {}
       const dir = resolvePath(outputDir);
       try {
         await fs.mkdir(dir, { recursive: true });
+        await fs.access(dir, nodeFs.constants.W_OK);
       } catch (err) {
-        throw new ToolInputError(`Could not create the save folder "${dir}" (${err.code || err.message}). Nothing was generated or charged. Check AIBUDDY_OUTPUT_DIR or --out.`);
+        throw new ToolInputError(`Could not write to the save folder "${dir}" (${err.code || err.message}). Nothing was generated or charged. Check AIBUDDY_OUTPUT_DIR or --out.`);
       }
     },
 
