@@ -29,6 +29,7 @@ function memoryFiles(seed = {}) {
   return {
     written,
     outputDir: '/out',
+    async prepareOutputDir() {},
     async saveBase64(b64, mime, stem) {
       const p = `/out/${stem}.${mime === 'image/png' ? 'png' : 'jpg'}`;
       written[p] = b64;

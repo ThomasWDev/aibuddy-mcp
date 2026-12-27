@@ -149,23 +149,30 @@ async function imageResult(data, ctx, label) {
   if (!images.length) return fail('The API answered but returned no image.', { request_id: data.request_id || null });
   const content = [];
   const saved = [];
+  const saveErrors = [];
   const urls = [];
   for (let i = 0; i < images.length; i += 1) {
     const img = images[i] || {};
     if (img.base64) {
       const mimeType = img.mimeType || 'image/png';
       content.push({ type: 'image', data: img.base64, mimeType });
-      const path = await ctx.files.saveBase64(img.base64, mimeType, `${label}-${data.request_id || ctx.now()}-${i + 1}`);
-      if (path) saved.push(path);
+      try {
+        const path = await ctx.files.saveBase64(img.base64, mimeType, `${label}-${data.request_id || ctx.now()}-${i + 1}`);
+        if (path) saved.push(path);
+      } catch (err) {
+        // The image is already paid for: hand it back even though it is not on disk (#8).
+        saveErrors.push(`Could not save image ${i + 1} (${err.code || err.message}).`);
+      }
     } else if (img.url) {
       urls.push(img.url);
     }
   }
   const lines = [`${images.length} image(s) from ${data.model || data.provider || 'AIBuddy'}${costLine(data)}.`];
   if (saved.length) lines.push(`Saved: ${saved.join(', ')}`);
+  lines.push(...saveErrors);
   if (urls.length) lines.push(`URLs: ${urls.join(' ')}`);
   content.unshift(text(lines.join('\n')));
-  return ok(content, { model: data.model || null, provider: data.provider || null, saved, urls, api_cost: data.api_cost ?? null, request_id: data.request_id || null });
+  return ok(content, { model: data.model || null, provider: data.provider || null, saved, save_errors: saveErrors, urls, api_cost: data.api_cost ?? null, request_id: data.request_id || null });
 }
 
 function taskResult(task) {
@@ -185,18 +192,44 @@ function taskResult(task) {
   const lines = [`Task ${structured.task_id}: ${status}.`];
   if (structured.result_url) lines.push(`Video (link valid 24h): ${structured.result_url}`);
   for (const t of structured.tracks) if (t.audio_url) lines.push(`Track${t.title ? ` "${t.title}"` : ''}: ${t.audio_url}`);
+  if (task.check_error) lines.push(`The job was started, so do not start it again. The last check on it failed: ${task.check_error}`);
   if (!TERMINAL.has(status)) lines.push('Still running. Call get_task again with this task_id, or pass wait_seconds.');
   return ok([text(lines.join('\n'))], structured);
 }
 
+// Checks until the job ends or the wait is over. A failed check worth repeating
+// uses up one turn; if the last check failed, its error is thrown.
 async function pollTask(taskId, waitSeconds, ctx) {
-  let task = await ctx.api.getTask(taskId);
   const deadline = ctx.now() + waitSeconds * 1000;
-  while (!TERMINAL.has(String(task.status)) && ctx.now() + POLL_INTERVAL_MS <= deadline) {
+  for (;;) {
+    let task = null;
+    let error = null;
+    try {
+      task = await ctx.api.getTask(taskId);
+    } catch (err) {
+      if (!(err instanceof ApiError) || !err.retryable) throw err;
+      error = err;
+    }
+    const ended = task && TERMINAL.has(String(task.status));
+    if (ended || ctx.now() + POLL_INTERVAL_MS > deadline) {
+      if (error) throw error;
+      return task;
+    }
     await ctx.sleep(POLL_INTERVAL_MS);
-    task = await ctx.api.getTask(taskId);
   }
-  return task;
+}
+
+// The answer for a job that was just started. It is paid for, so its id is
+// returned even when checking on it fails (#9).
+async function startedResult(started, type, wait, ctx) {
+  const task = { ...started, type, status: started.status || 'processing' };
+  if (!wait) return taskResult(task);
+  try {
+    return taskResult(await pollTask(String(started.task_id), wait, ctx));
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    return taskResult({ ...task, check_error: err.message });
+  }
 }
 
 const HANDLERS = {
@@ -206,6 +239,7 @@ const HANDLERS = {
     if (args.model) body.model = args.model;
     if (args.aspect_ratio) body.aspectRatio = args.aspect_ratio;
     if (args.size) body.size = args.size;
+    await ctx.files.prepareOutputDir();
     return imageResult(await ctx.api.generateImage(body), ctx, 'image');
   },
 
@@ -214,6 +248,7 @@ const HANDLERS = {
     const src = await ctx.files.loadImage(args);
     const body = { prompt, image: src.base64, imageMimeType: src.mimeType };
     if (args.aspect_ratio) body.aspectRatio = args.aspect_ratio;
+    await ctx.files.prepareOutputDir();
     return imageResult(await ctx.api.editImage(body), ctx, 'edit');
   },
 
@@ -228,8 +263,7 @@ const HANDLERS = {
     }
     const started = await ctx.api.generateVideo(body);
     if (!started.task_id) return fail('The API accepted the request but returned no task_id.', { request_id: started.request_id || null });
-    if (!wait) return taskResult({ ...started, type: 'video', status: started.status || 'processing' });
-    return taskResult(await pollTask(started.task_id, wait, ctx));
+    return startedResult(started, 'video', wait, ctx);
   },
 
   async generate_music(args, ctx) {
@@ -239,8 +273,7 @@ const HANDLERS = {
     if (typeof args.instrumental === 'boolean') body.instrumental = args.instrumental;
     const started = await ctx.api.generateMusic(body);
     if (!started.task_id) return fail('The API accepted the request but returned no task_id.', { request_id: started.request_id || null });
-    if (!wait) return taskResult({ ...started, type: 'music', status: started.status || 'processing' });
-    return taskResult(await pollTask(String(started.task_id), wait, ctx));
+    return startedResult(started, 'music', wait, ctx);
   },
 
   async get_task(args, ctx) {
